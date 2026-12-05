@@ -1,9 +1,9 @@
-"""Build data/masks/<crop>.tif (percent of each cell that is the crop, 0-100) from a MapBiomas GeoTIFF.
+"""Build src/rainmap/data/masks/<crop>.tif (percent of each cell that is the crop, 0-100) from a MapBiomas GeoTIFF.
 
 Run once per MapBiomas release. Not needed at run time. No Earth Engine and no login.
 
 1. Download the Brazil land cover GeoTIFF for one year from https://brasil.mapbiomas.org/en/colecoes-mapbiomas/
-2. Run:  uv run python tools/build_mask.py --mapbiomas brasil_coverage_2023.tif --crop soy --out data/masks/soy.tif
+2. Run:  uv run python tools/build_mask.py --mapbiomas brasil_coverage_2023.tif --crop soy --out src/rainmap/data/masks/soy.tif
 
 Class ids (MapBiomas Collection 9 legend): soy = 39. Other temporary crops = 41 (corn is inside this class).
 The output grid is a coarse grid (default 0.025 degrees, about 2.8 km) so the file stays small.

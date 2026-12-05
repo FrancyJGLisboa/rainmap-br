@@ -1,4 +1,4 @@
-"""Build data/boundaries/br_uf.geojson from the IBGE API. Run once. Not needed at run time."""
+"""Build src/rainmap/data/boundaries/br_uf.geojson from the IBGE API. Run once. Not needed at run time."""
 import json
 import sys
 import urllib.request
@@ -28,4 +28,4 @@ def main(out: str) -> None:
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else "data/boundaries/br_uf.geojson")
+    main(sys.argv[1] if len(sys.argv) > 1 else "src/rainmap/data/boundaries/br_uf.geojson")

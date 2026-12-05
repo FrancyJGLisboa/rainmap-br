@@ -48,6 +48,11 @@ def _get(u: str, headers: dict | None = None) -> requests.Response:
     raise DataUnavailable(f"{u}: {last}")
 
 
+def _grib_complete(data: bytes) -> bool:
+    """A GRIB2 message starts with 'GRIB' and ends with '7777'."""
+    return len(data) > 16 and data[:4] == b"GRIB" and data[-4:] == b"7777"
+
+
 def find_apcp_range(idx_text: str, lead_hours: int) -> tuple[int, int | None]:
     """Return (start_byte, end_byte_or_None) of the record 'APCP 0-N hour acc fcst'."""
     lines = [ln.split(":") for ln in idx_text.splitlines() if ln.strip()]
@@ -87,13 +92,15 @@ def fetch_apcp(cycle: datetime, lead_hours: int, cache_dir: Path) -> tuple[Path,
     cache_dir.mkdir(parents=True, exist_ok=True)
     path = cache_dir / cache_name(cycle, lead_hours)
     src = url(cycle, lead_hours)
+    if path.exists() and not _grib_complete(path.read_bytes()):
+        path.unlink()  # a damaged cache file is never reused
     if not path.exists():
         idx = _get(src + ".idx").text
         start, end = find_apcp_range(idx, lead_hours)
         rng = f"bytes={start}-{end}" if end is not None else f"bytes={start}-"
         data = _get(src, {"Range": rng}).content
-        if data[:4] != b"GRIB":
-            raise DataUnavailable(f"{src}: downloaded bytes are not a GRIB message")
+        if not _grib_complete(data):
+            raise DataUnavailable(f"{src}: downloaded bytes are not a complete GRIB message")
         if end is not None and len(data) != end - start + 1:
             raise DataUnavailable(f"{src}: expected {end - start + 1} bytes, got {len(data)}")
         tmp = path.with_suffix(".part")

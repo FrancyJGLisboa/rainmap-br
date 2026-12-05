@@ -1,0 +1,14 @@
+{
+  "fixture": "gfs_2025112418_apcp_0-168h.grib2",
+  "note": "Real GFS data, cycle 2025-11-24 18z, total precipitation 0-7 days. Do not edit the numbers to make a test pass.",
+  "step_range": "0-168",
+  "region": "MT",
+  "stats": {
+    "cells_in_region": 30124,
+    "cells_with_data": 30124,
+    "mm_min": 3.85,
+    "mm_mean": 32.12,
+    "mm_p95": 61.73,
+    "mm_max": 177.08
+  }
+}

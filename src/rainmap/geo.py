@@ -2,12 +2,15 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
 from matplotlib.path import Path as MPath
 
-ASSETS = Path(__file__).resolve().parents[2] / "data"
+# Data files ship inside the package, so a pip or uv install from git also finds them.
+# Set RAINMAP_DATA to use another folder (same layout).
+ASSETS = Path(os.environ.get("RAINMAP_DATA") or Path(__file__).resolve().parent / "data")
 BOUNDARIES = ASSETS / "boundaries" / "br_uf.geojson"
 
 
@@ -18,7 +21,7 @@ class AssetMissing(RuntimeError):
 def load_boundaries(path: Path = BOUNDARIES) -> dict[str, list[np.ndarray]]:
     """Return {UF: [exterior rings as (n,2) lon/lat arrays]}."""
     if not path.exists():
-        raise AssetMissing(f"{path} is missing. Fix: run 'python tools/build_boundaries.py'.")
+        raise AssetMissing(f"{path} is missing. Fix: reinstall the package, or run 'python tools/build_boundaries.py'.")
     gj = json.loads(path.read_text())
     out: dict[str, list[np.ndarray]] = {}
     for f in gj["features"]:

@@ -9,15 +9,18 @@ Um comando. Mesma entrada, mesmos números. Sem Earth Engine e sem conta no uso 
 ## Quick start
 
 ```bash
-uv run rainmap run --region MT --crop all --days 7        # latest forecast, Mato Grosso, 7 days
-uv run rainmap schema                                       # every allowed value, as JSON
-uv run pytest                                               # 21 tests, no network needed
+git clone https://github.com/FrancyJGLisboa/rainmap-br && cd rainmap-br
+uv sync --frozen                                           # exact versions from uv.lock
+uv run rainmap verify                                      # offline proof, no network: prints VERIFY OK
+uv run rainmap run --region MT --crop soy --days 7         # latest forecast, Mato Grosso, soy areas, 7 days
+uv run rainmap schema                                      # every allowed value, as JSON
+uv run pytest                                              # tests; the network is blocked while they run
 ```
 
-Output (folder `outputs/MT_all_7d_<cycle>/`):
+Output (folder `outputs/MT_soy_7d_<cycle>/`):
 - `*.png` the map
 - `*.tif` the same data, GeoTIFF (EPSG:4326, mm)
-- `manifest.json` the proof: cycle, source URL, file hashes, statistics
+- `manifest.json` the proof of what ran (see below)
 
 ## How it works
 
@@ -31,18 +34,48 @@ NOAA GFS 0.25 deg (AWS Open Data, one 0.4 MB record by HTTP range)
 | Piece | Where it comes from | Needed at run time |
 |---|---|---|
 | Forecast | NOAA GFS on AWS Open Data | yes (network) |
-| State borders | `data/boundaries/br_uf.geojson` (IBGE, in the repo) | no network |
-| Crop mask | `data/masks/<crop>.tif` (built once from MapBiomas) | no network |
+| State borders | `src/rainmap/data/boundaries/br_uf.geojson` (IBGE, in the package) | no network |
+| Crop mask | `src/rainmap/data/masks/soy.tif` (IFPRI SPAM 2020, in the package) | no network |
+
+## What proves a run (and what does not)
+
+Every run writes `manifest.json`. Read these fields before you trust a map:
+
+| Field | Meaning |
+|---|---|
+| `deterministic.status` | `ok` or `ok_with_warnings`. Read `warnings` when it is the second. |
+| `deterministic.warnings` | Every gap the code found. Example: cells of the region that lie outside the crop mask. Empty means none found. |
+| `deterministic.source` | The exact URL, the data record, and the SHA-256 of the forecast bytes. |
+| `deterministic.assets` | SHA-256 of the borders file and the mask file. |
+| `deterministic.stats` | `cells_with_data` = cells that have a value. `share_with_data` = that number divided by all cells of the region. For `--crop soy` it is below 1 on purpose: it is the share of cells that are soy. |
+| `environment` | Python, package versions, platform, git commit. Differs between machines. Not part of the comparison. |
+
+**Same input, same result.** Two runs with the same `--cycle` give the same `deterministic` block and the same GeoTIFF bytes.
+The PNG may differ in a few bytes between machines (font and library versions). Compare the GeoTIFF or the manifest, not the PNG.
+A new GFS cycle gives a new map. Pass `--cycle YYYY-MM-DDTHH` to repeat an old one.
+
+**Checks the code does for you (it stops or warns, never fills in):**
+- A bad parameter stops the run with a `Fix:` line (exit 2).
+- The GRIB message must be total precipitation, in kg/m2 (= mm), with the step range you asked for. Else exit 3.
+- The forecast grid must cover the whole region. Else exit 3.
+- A damaged cache file is deleted and downloaded again.
+- Crop-mask cells with no data count as "not crop". Region cells outside the mask file get no value and appear in `warnings`.
+- Any other error gives exit 1 with a message. It never gives a silent success.
+
+`uv run rainmap verify` checks, with no network, that the data files have the expected SHA-256 and that a real GFS file still gives the golden numbers (`src/rainmap/data/fixtures/golden.json`).
+
+Exit codes: 0 ok (still read the manifest status), 1 unexpected error, 2 bad parameter, 3 data not available, 4 data file missing, 5 verify failed.
 
 ## Crop mask (soy)
 
-`--crop soy` needs `data/masks/soy.tif`. The mask **is in the repo** (built from IFPRI SPAM 2020, see `DATA_SOURCES.md` for the citation).
-To rebuild it or to make a mask for another crop or country, use one of two ways, no Earth Engine:
+The mask is in the package (built from IFPRI SPAM 2020, see `DATA_SOURCES.md` for the citation).
+To rebuild it, or to make a mask for another crop or country, use one of two ways, no Earth Engine.
+After you change a data file, run `python tools/write_checksums.py` and say why in the commit.
 
-**A. MapSPAM table** (about 9 km cells, any country in the table):
+**A. SPAM table** (about 9 km cells, any country in the table):
 
 ```bash
-uv run python tools/build_mask_spam.py --table crop_mask_selected.zip --column SOYB_A --country Brazil --out data/masks/soy.tif
+uv run python tools/build_mask_spam.py --table crop_mask_selected.zip --column SOYB_A --country Brazil --out src/rainmap/data/masks/soy.tif
 ```
 
 The table is the IFPRI SPAM 2020 harvested-area data (average 2019-2021): <https://doi.org/10.7910/DVN/SWPENT>.
@@ -51,30 +84,35 @@ Cite IFPRI as the source if you share a mask made from it (see `DATA_SOURCES.md`
 **B. MapBiomas GeoTIFF** (finer, Brazil only):
 
 ```bash
-uv run python tools/build_mask.py --mapbiomas brasil_coverage_2023.tif --crop soy --out data/masks/soy.tif
+uv run python tools/build_mask.py --mapbiomas brasil_coverage_2023.tif --crop soy --out src/rainmap/data/masks/soy.tif
 ```
 
 Download the GeoTIFF from <https://brasil.mapbiomas.org/en/colecoes-mapbiomas/>. This route is tested only with synthetic data.
 
-If the mask file is deleted, `--crop soy` stops with exit code 4. `--crop all` always works.
 Method A reads harvested area. It is not a land-cover map, so it shows where soy is grown, not exact field edges.
 
 ## Reproducible, also for LLM agents
 
-- The code decides. A bad value stops the run with a `Fix:` line (exit code 2).
-- `SKILL.md` is the full instruction for an agent. It uses one command and one checklist.
+- The code decides. `SKILL.md` is the full instruction for an agent: one command, one checklist.
 - `tests/test_golden.py` keeps a real GFS file and its expected numbers. If the calculation changes, the test fails.
-- Exit codes: 0 ok, 2 bad parameter, 3 forecast not available, 4 data file missing.
+- `tests/test_failures_are_visible.py` checks that each known failure stops the run or shows in the manifest.
 
-Limit: "same result" means same forecast cycle. A new GFS cycle gives a new map. Pass `--cycle` to repeat an old map.
+## Not done yet (read this before you depend on it)
+
+- **One forecast source.** Only the AWS bucket. If it is down you get exit 3. A second source is not built.
+- **No anomaly maps** (forecast against normal). The earlier tool had them. This one does not.
+- **Only soy has a mask.** `--crop all` shows every area.
+- **The mask is coarse** (about 9 km). The forecast is coarser still (about 28 km). Neither shows a single farm.
+- The SPAM table version (V1 or V2) used for the mask was not verified. See `DATA_SOURCES.md`.
+- The forecast is a model result. It is not a measurement of rain that fell.
 
 ## Data sources and credits
 
-- Forecast: NOAA/NCEP Global Forecast System, via AWS Open Data (public domain).
+- Forecast: NOAA/NCEP Global Forecast System, via AWS Open Data.
 - State borders: IBGE, malhas territoriais.
-- Crop mask: International Food Policy Research Institute (IFPRI), 2026, "Global Spatially-Disaggregated Crop Production Statistics Data for 2020 Version 2.0 Release 2", https://doi.org/10.7910/DVN/SWPENT, Harvard Dataverse, V6. See `DATA_SOURCES.md`.
-- Maps carry the line "Fonte: NOAA GFS via AWS Open Data". The soy mask source is credited here and in `DATA_SOURCES.md`.
+- Crop mask: International Food Policy Research Institute (IFPRI), 2026, "Global Spatially-Disaggregated Crop Production Statistics Data for 2020 Version 2.0 Release 2", https://doi.org/10.7910/DVN/SWPENT, Harvard Dataverse, V6. Not endorsed by IFPRI.
+- Soy maps carry this credit in the last line of the image. Details in `DATA_SOURCES.md`.
 
 ## Licence
 
-MIT. See `LICENSE`.
+MIT for the code. See `LICENSE`. Data files have their own terms: see `DATA_SOURCES.md`.

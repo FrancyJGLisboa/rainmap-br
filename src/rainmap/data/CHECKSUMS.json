@@ -1,0 +1,6 @@
+{
+  "boundaries/br_uf.geojson": "eb2a417a02e897fa66ae9e1d985357f9ad990686e5f2cd0244dd35a124916dfb",
+  "fixtures/gfs_2025112418_apcp_0-168h.grib2": "dc1bef2c12fbee31a3a8461f2f7d513ccfe4a2da868738f9615bed577580319d",
+  "fixtures/golden.json": "9b7253c844fc66b0d225b0cea9172ba59f3914799e905f2c6079af56945cccef",
+  "masks/soy.tif": "573482df38efc2fa459b1fbabe6ea004224064761a096df961ba4321219a1e19"
+}

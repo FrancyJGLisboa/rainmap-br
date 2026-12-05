@@ -1,0 +1,39 @@
+name: ci
+on:
+  push:
+  pull_request:
+  schedule:
+    - cron: "17 7 * * 1"   # weekly: catches a change on the NOAA/AWS side
+
+jobs:
+  offline:
+    # Clean install from the lock file. The network is blocked inside the tests.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.11", "3.13"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen --extra dev --python ${{ matrix.python }}
+      - run: uv run rainmap verify
+      - run: uv run pytest -q
+
+  live:
+    # One real forecast, end to end. Proves the AWS source and the real GRIB layout still work.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv sync --frozen
+      - run: uv run rainmap run --region MT --crop soy --days 3 --cycle latest
+      - run: |
+          uv run python - <<'EOF'
+          import glob, json
+          m = json.load(open(glob.glob("outputs/*/manifest.json")[0]))["deterministic"]
+          print(m["status"], m["warnings"], m["stats"])
+          assert m["stats"]["cells_with_data"] > 1000
+          assert 0 < m["stats"]["mm_mean"] < 500
+          EOF

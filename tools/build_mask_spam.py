@@ -1,11 +1,11 @@
-"""Build data/masks/<crop>.tif from a MapSPAM harvested-area table (CSV or ZIP with one CSV).
+"""Build src/rainmap/data/masks/<crop>.tif from a MapSPAM harvested-area table (CSV or ZIP with one CSV).
 
 No Earth Engine. No login. Works for any country in the table, so the same tool serves any geography.
 Output: uint8 GeoTIFF, percent of each 5 arc-minute cell (about 9 km) that is harvested with the crop (0-100).
 The tag 'min_pct' tells rainmap the smallest percent that counts as crop.
 
 Example:
-  python tools/build_mask_spam.py --table crop_mask_selected.zip --column SOYB_A --country Brazil --out data/masks/soy.tif
+  python tools/build_mask_spam.py --table crop_mask_selected.zip --column SOYB_A --country Brazil --out src/rainmap/data/masks/soy.tif
 
 Column names follow MapSPAM: SOYB_A soybean, MAIZ_A maize, WHEA_A wheat, RICE_A rice, SUGC_A sugarcane, COTT_A cotton.
 """

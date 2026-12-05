@@ -1,4 +1,7 @@
-"""Command line. One command does the whole job. Exit codes: 0 ok, 2 bad parameter, 3 no data, 4 asset missing."""
+"""Command line. One command does the whole job.
+
+Exit codes: 0 ok, 1 unexpected error, 2 bad parameter, 3 data not available, 4 data file missing, 5 verify failed.
+"""
 from __future__ import annotations
 
 import argparse
@@ -6,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import geo, manifest, params as P, pipeline, render
+from . import geo, manifest, params as P, pipeline, render, verify
 from .sources import gfs_aws
 
 MASKS = {"soy": geo.ASSETS / "masks" / "soy.tif"}
@@ -21,15 +24,20 @@ def _run(args: argparse.Namespace) -> int:
     if p.crop != "all":
         mask_path = MASKS[p.crop]
         if not mask_path.exists():
-            raise geo.AssetMissing(f"{mask_path} is missing. Fix: build it with tools/build_mask.py (see README), or use --crop all.")
+            raise geo.AssetMissing(f"{mask_path} is missing. Fix: build it with tools/build_mask_spam.py (see README), or use --crop all.")
 
     cycle = gfs_aws.latest_cycle(lead) if p.cycle == "latest" else P.parse_cycle(p.cycle)
-    cache = Path(args.cache)
-    grib, source = gfs_aws.fetch_apcp(cycle, lead, cache)
+    grib, source = gfs_aws.fetch_apcp(cycle, lead, Path(args.cache))
 
     boundaries = geo.load_boundaries()
     rings = geo.region_rings(p.region, boundaries)
     grid = pipeline.build_grid(grib, rings, mask_path)
+
+    # The file must hold the accumulation we asked for. A different step range would give a wrong number.
+    want_step = f"0-{lead}"
+    if grid["grib_meta"]["stepRange"] != want_step:
+        raise gfs_aws.DataUnavailable(f"GRIB step range is '{grid['grib_meta']['stepRange']}', expected '{want_step}'")
+
     st = pipeline.stats(grid)
     if st.get("cells_with_data", 0) == 0:
         raise gfs_aws.DataUnavailable("no cell has data after clipping to the region and the mask")
@@ -40,14 +48,17 @@ def _run(args: argparse.Namespace) -> int:
     png, tif, man = out / f"{stem}.png", out / f"{stem}.tif", out / "manifest.json"
     render.write_geotiff(tif, grid)
     all_rings = [r for rr in boundaries.values() for r in rr]
-    credit = CREDITS.get(p.crop)
-    render.write_png(png, grid, p.region, p.crop, p.days, cycle, all_rings, rings, credit)
+    render.write_png(png, grid, p.region, p.crop, p.days, cycle, all_rings, rings, CREDITS.get(p.crop))
 
     resolved = {"region": p.region, "crop": p.crop, "days": p.days, "cycle": f"{cycle:%Y-%m-%dT%H}", "lead_hours": lead,
                 "mask_min_pct": grid["min_mask_pct"]}
     assets = {"boundaries_sha256": manifest.sha256(geo.BOUNDARIES), "mask_sha256": manifest.sha256(mask_path)}
-    manifest.write(man, params=resolved, source=source, assets=assets, stats=st, outputs={"png": png, "geotiff": tif})
-    print(json.dumps({"status": "ok", "manifest": str(man), "png": str(png), "stats": st}, ensure_ascii=False))
+    manifest.write(man, params=resolved, source=source, assets=assets, stats=st, warnings=grid["warnings"],
+                   outputs={"png": png, "geotiff": tif})
+    for w in grid["warnings"]:
+        print(f"WARNING {w}", file=sys.stderr)
+    print(json.dumps({"status": "ok_with_warnings" if grid["warnings"] else "ok", "manifest": str(man), "png": str(png),
+                      "warnings": grid["warnings"], "stats": st}, ensure_ascii=False))
     print(f"OK {man}")
     return 0
 
@@ -56,6 +67,13 @@ def _check(_: argparse.Namespace) -> int:
     rows = {"boundaries": geo.BOUNDARIES.exists(), **{f"mask_{k}": v.exists() for k, v in MASKS.items()}}
     print(json.dumps(rows, indent=2))
     return 0 if rows["boundaries"] else 4
+
+
+def _verify(_: argparse.Namespace) -> int:
+    res = verify.run()
+    print(json.dumps(res, indent=2))
+    print("VERIFY OK" if res["ok"] else "VERIFY FAILED")
+    return 0 if res["ok"] else 5
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -70,6 +88,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--cache", default=".cache")
     sub.add_parser("schema", help="print every allowed value as JSON")
     sub.add_parser("check", help="list which data files exist")
+    sub.add_parser("verify", help="offline proof: data file hashes and golden numbers")
     args = ap.parse_args(argv)
     try:
         if args.cmd == "schema":
@@ -77,16 +96,21 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.cmd == "check":
             return _check(args)
+        if args.cmd == "verify":
+            return _verify(args)
         return _run(args)
     except P.ParamError as exc:
         print(f"ERROR {exc}", file=sys.stderr)
         return 2
-    except gfs_aws.DataUnavailable as exc:
+    except (gfs_aws.DataUnavailable, pipeline.GridError) as exc:
         print(f"ERROR data: {exc}. Fix: try an earlier --cycle or --cycle latest.", file=sys.stderr)
         return 3
     except geo.AssetMissing as exc:
         print(f"ERROR asset: {exc}", file=sys.stderr)
         return 4
+    except Exception as exc:  # last resort: still a clear message and a defined exit code
+        print(f"ERROR unexpected: {type(exc).__name__}: {exc}. This is a bug. Please report it with the command you ran.", file=sys.stderr)
+        return 1
 
 
 if __name__ == "__main__":

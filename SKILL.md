@@ -7,6 +7,14 @@ description: Make a rainfall forecast map for Brazil (whole country or one state
 
 Use one command. Do not read or edit the source code. Do not invent options.
 
+## Step 0. Check the install (offline, 5 seconds)
+
+```
+uv run rainmap verify
+```
+
+The last line must be `VERIFY OK`. If it is not, stop and tell the user.
+
 ## Step 1. Read the allowed values
 
 ```
@@ -34,11 +42,12 @@ uv run rainmap run --region MT --crop all --days 7 --cycle latest
 
 ## Step 4. Check the result
 
-The run is good only if all four are true:
+The run is good only if all five are true:
 1. The exit code is 0.
 2. The last line starts with `OK `.
-3. The file `manifest.json` has `"status": "ok"`.
-4. `stats.share_with_data` is above 0.5 for `--crop all`.
+3. The file `manifest.json` has `deterministic.status` equal to `ok` or `ok_with_warnings`.
+4. `deterministic.warnings` is empty. If it is not empty, you must tell the user every warning, word for word.
+5. `stats.share_with_data` is above 0.5 for `--crop all`.
 
 If one check fails, say so. Do not say the map is good.
 
@@ -47,19 +56,23 @@ If one check fails, say so. Do not say the map is good.
 Give these facts from `manifest.json`, with the numbers as written:
 - `params.cycle` (the forecast run, UTC) and the period it covers
 - `stats.mm_mean`, `stats.mm_p95`, `stats.mm_max` (millimetres over the whole period)
+- every item in `deterministic.warnings`, or the words "no warnings"
 - the path of the PNG
 
 ## If the command fails
 
 | Exit code | Meaning | Action |
 |---|---|---|
+| 1 | A bug in the tool | Tell the user the full error line. Do not try to fix the code. |
 | 2 | A parameter is wrong | Read the `Fix:` line. Change that field. Run again once. |
 | 3 | The forecast is not on the server | Run again with `--cycle latest`. If it fails again, tell the user. |
 | 4 | A data file is missing | Tell the user the file name. Do not make the file. |
+| 5 | `rainmap verify` failed | Tell the user which check failed. Do not run maps until it is fixed. |
 
 ## Rules
 
 - Never pick a date from memory. Use `--cycle latest` or a date the user gave.
 - Never round numbers from the manifest.
-- `--crop soy` needs `data/masks/soy.tif`. If it is missing (exit 4), offer `--crop all` and say that it shows all areas.
+- `--crop soy` needs the file `src/rainmap/data/masks/soy.tif`. If it is missing (exit 4), offer `--crop all` and say that it shows all areas.
+- Say that the soy mask has cells of about 9 km, and that the forecast cells are about 28 km.
 - GFS is a model forecast. Say "forecast", not "it will rain".

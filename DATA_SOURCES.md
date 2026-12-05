@@ -1,6 +1,6 @@
 # Data sources and credits
 
-## Crop mask: `data/masks/soy.tif`
+## Crop mask: `src/rainmap/data/masks/soy.tif`
 
 Made with `tools/build_mask_spam.py` from the IFPRI SPAM 2020 harvested-area table (soybean, column `SOYB_A`, Brazil,
 average of 2019-2021). Each cell is 5 arc-minutes (about 9 km). The value is the percent of the cell harvested with soybean.
@@ -17,7 +17,7 @@ Check the terms on the dataset page if you reuse the mask: <https://doi.org/10.7
 Version note: the table used here was checked to match the SPAM 2020 layout (harvested area, 2019-2021 average).
 The exact release (V1 or V2) of the file was not verified.
 
-## State borders: `data/boundaries/br_uf.geojson`
+## State borders: `src/rainmap/data/boundaries/br_uf.geojson`
 
 IBGE, Malhas territoriais (API de malhas, 27 states, intermediate quality). Source: <https://servicodados.ibge.gov.br/api/v3/malhas>.
 
