@@ -80,6 +80,8 @@ A new GFS cycle gives a new map. Pass `--cycle YYYY-MM-DDTHH` to repeat an old o
 
 Exit codes: 0 ok (still read the manifest status), 1 unexpected error, 2 bad parameter, 3 data not available, 4 data file missing, 5 verify failed.
 
+Want the same tool for another country? Use the prompt in [docs/BUILD_PROMPT.md](docs/BUILD_PROMPT.md).
+
 ## Anomaly maps: what the "normal" is, and how far to trust it
 
 **The normal** is the mean of past GFS forecasts, not observed rain. For each past year (2021 onward, GFS v16 archive on AWS),
