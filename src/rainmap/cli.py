@@ -1,0 +1,91 @@
+"""Command line. One command does the whole job. Exit codes: 0 ok, 2 bad parameter, 3 no data, 4 asset missing."""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from pathlib import Path
+
+from . import geo, manifest, params as P, pipeline, render
+from .sources import gfs_aws
+
+MASKS = {"soy": geo.ASSETS / "masks" / "soy.tif"}
+
+
+def _run(args: argparse.Namespace) -> int:
+    p = P.validate(args.region, args.crop, args.days, args.cycle)
+    lead = p.lead_hours
+
+    mask_path = None
+    if p.crop != "all":
+        mask_path = MASKS[p.crop]
+        if not mask_path.exists():
+            raise geo.AssetMissing(f"{mask_path} is missing. Fix: build it with tools/build_mask.py (see README), or use --crop all.")
+
+    cycle = gfs_aws.latest_cycle(lead) if p.cycle == "latest" else P.parse_cycle(p.cycle)
+    cache = Path(args.cache)
+    grib, source = gfs_aws.fetch_apcp(cycle, lead, cache)
+
+    boundaries = geo.load_boundaries()
+    rings = geo.region_rings(p.region, boundaries)
+    grid = pipeline.build_grid(grib, rings, mask_path)
+    st = pipeline.stats(grid)
+    if st.get("cells_with_data", 0) == 0:
+        raise gfs_aws.DataUnavailable("no cell has data after clipping to the region and the mask")
+
+    stem = f"{p.region}_{p.crop}_{p.days}d_{cycle:%Y%m%d%H}"
+    out = Path(args.out) / stem
+    out.mkdir(parents=True, exist_ok=True)
+    png, tif, man = out / f"{stem}.png", out / f"{stem}.tif", out / "manifest.json"
+    render.write_geotiff(tif, grid)
+    all_rings = [r for rr in boundaries.values() for r in rr]
+    render.write_png(png, grid, p.region, p.crop, p.days, cycle, all_rings, rings)
+
+    resolved = {"region": p.region, "crop": p.crop, "days": p.days, "cycle": f"{cycle:%Y-%m-%dT%H}", "lead_hours": lead,
+                "mask_min_pct": pipeline.MIN_MASK_PCT if mask_path else None}
+    assets = {"boundaries_sha256": manifest.sha256(geo.BOUNDARIES), "mask_sha256": manifest.sha256(mask_path)}
+    manifest.write(man, params=resolved, source=source, assets=assets, stats=st, outputs={"png": png, "geotiff": tif})
+    print(json.dumps({"status": "ok", "manifest": str(man), "png": str(png), "stats": st}, ensure_ascii=False))
+    print(f"OK {man}")
+    return 0
+
+
+def _check(_: argparse.Namespace) -> int:
+    rows = {"boundaries": geo.BOUNDARIES.exists(), **{f"mask_{k}": v.exists() for k, v in MASKS.items()}}
+    print(json.dumps(rows, indent=2))
+    return 0 if rows["boundaries"] else 4
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(prog="rainmap", description="Rainfall forecast maps for Brazil. Run 'rainmap schema' for allowed values.")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="make one map")
+    r.add_argument("--region", required=True)
+    r.add_argument("--crop", default="all")
+    r.add_argument("--days", required=True)
+    r.add_argument("--cycle", default="latest", help="YYYY-MM-DDTHH (UTC) or latest")
+    r.add_argument("--out", default="outputs")
+    r.add_argument("--cache", default=".cache")
+    sub.add_parser("schema", help="print every allowed value as JSON")
+    sub.add_parser("check", help="list which data files exist")
+    args = ap.parse_args(argv)
+    try:
+        if args.cmd == "schema":
+            print(json.dumps(P.schema(), indent=2))
+            return 0
+        if args.cmd == "check":
+            return _check(args)
+        return _run(args)
+    except P.ParamError as exc:
+        print(f"ERROR {exc}", file=sys.stderr)
+        return 2
+    except gfs_aws.DataUnavailable as exc:
+        print(f"ERROR data: {exc}. Fix: try an earlier --cycle or --cycle latest.", file=sys.stderr)
+        return 3
+    except geo.AssetMissing as exc:
+        print(f"ERROR asset: {exc}", file=sys.stderr)
+        return 4
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
