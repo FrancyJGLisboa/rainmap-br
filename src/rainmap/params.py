@@ -23,6 +23,7 @@ class ParamError(ValueError):
 
 MAPS = ["forecast", "anomaly"]
 SCALES = ["percent", "mm"]
+NORMALS = ["gfs", "obs"]
 
 
 @dataclass(frozen=True)
@@ -33,6 +34,7 @@ class Params:
     cycle: str  # "latest" or "YYYY-MM-DDTHH"
     kind: str = "forecast"
     scale: str = "percent"  # used only when kind is anomaly
+    normal: str = "gfs"     # used only when kind is anomaly
 
     @property
     def lead_hours(self) -> int:
@@ -52,7 +54,8 @@ def parse_cycle(value: str) -> datetime:
         raise ParamError(f"cycle: '{value}' is not a real date ({exc}). Fix: use a real UTC date.")
 
 
-def validate(region: str, crop: str, days, cycle: str, kind: str = "forecast", scale: str = "percent") -> Params:
+def validate(region: str, crop: str, days, cycle: str, kind: str = "forecast", scale: str = "percent",
+             normal: str = "gfs") -> Params:
     region = str(region).upper()
     if region not in REGIONS:
         raise ParamError(f"region: '{region}' is not allowed. Fix: use one of {', '.join(REGIONS)}.")
@@ -73,19 +76,25 @@ def validate(region: str, crop: str, days, cycle: str, kind: str = "forecast", s
     scale = str(scale).lower()
     if scale not in SCALES:
         raise ParamError(f"scale: '{scale}' is not allowed. Fix: use one of {', '.join(SCALES)}.")
-    return Params(region=region, crop=crop, days=days_i, cycle=cycle, kind=kind, scale=scale)
+    normal = str(normal).lower()
+    if normal not in NORMALS:
+        raise ParamError(f"normal: '{normal}' is not allowed. Fix: use one of {', '.join(NORMALS)}.")
+    if kind == "forecast" and normal != "gfs":
+        raise ParamError("normal: --normal obs needs an anomaly map. Fix: add --map anomaly.")
+    return Params(region=region, crop=crop, days=days_i, cycle=cycle, kind=kind, scale=scale, normal=normal)
 
 
 def schema() -> dict:
     """Machine-readable list of every allowed value. Print it with: rainmap schema."""
     return {
-        "command": "rainmap run --region REGION --crop CROP --days DAYS --cycle CYCLE [--map MAP] [--scale SCALE] [--source SOURCE] --out DIR",
+        "command": "rainmap run --region REGION --crop CROP --days DAYS --cycle CYCLE [--map MAP] [--scale SCALE] [--normal NORMAL] [--source SOURCE] --out DIR",
         "region": {"allowed": REGIONS, "note": "BR = whole country. Other values are state codes."},
         "crop": {"allowed": CROPS, "note": "all = no crop mask. soy = soybean mask (needs src/rainmap/data/masks/soy.tif)."},
         "days": {"min": MIN_DAYS, "max": MAX_DAYS, "type": "integer"},
         "cycle": {"format": "YYYY-MM-DDTHH (UTC)", "hours": list(CYCLE_HOURS), "special": "latest"},
         "map": {"allowed": MAPS, "default": "forecast", "note": "forecast = rain in mm. anomaly = forecast against the normal (mean of past GFS forecasts, short record)."},
         "scale": {"allowed": SCALES, "default": "percent", "note": "only for --map anomaly. percent is blank where the normal is below 0.5 mm per day."},
+        "normal": {"allowed": NORMALS, "default": "gfs", "note": "only for --map anomaly. gfs = mean of past GFS forecasts (about 5 years, same model bias). obs = observed rain, MERGE, 25 years (GFS bias not removed)."},
         "source": {"allowed": ["auto", "aws", "nomads"], "default": "auto", "note": "auto tries aws first, then nomads. nomads keeps about 10 days only."},
         "exit_codes": {"0": "ok (check manifest status and warnings)", "1": "unexpected error", "2": "bad parameter", "3": "data not available", "4": "asset missing", "5": "verify failed"},
     }

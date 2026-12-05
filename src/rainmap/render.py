@@ -77,7 +77,10 @@ def write_png(path: Path, grid: dict, region: str, crop: str, days: int, cycle: 
     fig.text(0.5, 0.94, f"{title} - {CROP_LABEL[crop]}", color="white", ha="center", fontsize=20, fontweight="bold")
     fig.text(0.5, 0.905, f"{region} | {days}d acum. | {cycle:%d/%m/%Y} a {end:%d/%m/%Y} (GFS {cycle:%d/%m %Hz})",
              color="#aaaaaa", ha="center", fontsize=12)
-    if anomaly and baseline_meta:
+    if anomaly and baseline_meta and baseline_meta.get("kind") == "obs":
+        ys = baseline_meta["years"]
+        sub = f"Previsão GFS vs média observada MERGE {ys[0]}-{ys[-1]} (±7 dias). O viés do GFS não é removido"
+    elif anomaly and baseline_meta:
         ys = baseline_meta["years"]
         sub = (f"Previsão GFS vs média GFS {ys[0]}-{ys[-1]} ({baseline_meta['n_samples']} amostras, ±7 dias). "
                "Histórico curto, não é normal de 30 anos")

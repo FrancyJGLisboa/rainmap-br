@@ -22,6 +22,7 @@ Anomaly map (forecast against the normal):
 ```bash
 uv run rainmap run --region MT --crop soy --days 7 --map anomaly                 # percent, default
 uv run rainmap run --region MT --crop soy --days 7 --map anomaly --scale mm      # millimetres
+uv run rainmap run --region MT --crop soy --days 7 --map anomaly --normal obs     # normal from observed rain, 2001-2025 (MERGE)
 ```
 
 The first anomaly run downloads about 75 past GFS records (about 55 MB, 30 s). Later runs reuse the cache (`.cache/`, about 9 s).
@@ -147,8 +148,10 @@ Method A reads harvested area. It is not a land-cover map, so it shows where soy
 ## Not done yet (read this before you depend on it)
 
 - **Two forecast sources, same model.** AWS first, then NOMADS. Both carry NOAA GFS. If both are down you get exit 3 with both causes. NOMADS keeps only about 10 days, so an old `--cycle` works on AWS only.
-- **The anomaly normal is short** (about 5 years, from 2021-03-23) and comes from GFS itself. A normal made from observed rain
-  over 20 years or more (MERGE or CHIRPS) is not built. The check above shows the two can differ by a factor of 2 in the size of the anomaly.
+- **The default anomaly normal is short** (about 5 years, from 2021-03-23) and comes from GFS itself. Use `--normal obs` for 25 years of observed rain.
+- **`--normal obs` file is not in the repository.** The data terms of INPE (MERGE) were not found. Build the file once with `tools/build_obs_normal.py` (about 30 minutes, 25 years, nothing else is kept). Without it the run stops with exit 4 and a `Fix:` line.
+- **`--normal obs` keeps the GFS bias.** Observed rain has no GFS bias, so a forecast with a wet bias looks wetter than normal. Check measured once (MT soy, 7 days, 2026-12-05): GFS normal 50.0 mm, observed normal 48.1 mm, forecast 33.6 mm. Anomaly -33% (GFS normal) and -30% (observed normal).
+- **Observed normal checked against a second source** (NOAA CPC gauges, MT soy, 7 days, 2016-2025, one date, one region): MERGE 44.2 mm, CPC 45.0 mm, ratio 0.98, spatial correlation 0.69. Run `tools/check_obs_normal_vs_cpc.py` to repeat.
 - **The anomaly needs the AWS archive.** NOMADS keeps only about 10 days, so it cannot make the normal. If AWS is down and the cache is empty, the anomaly run stops with exit 3.
 - **Only soy has a mask.** `--crop all` shows every area.
 - **The mask is coarse** (about 9 km). The forecast is coarser still (about 28 km). Neither shows a single farm.

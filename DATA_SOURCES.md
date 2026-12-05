@@ -17,6 +17,19 @@ Check the terms on the dataset page if you reuse the mask: <https://doi.org/10.7
 Version note: the table used here was checked to match the SPAM 2020 layout (harvested area, 2019-2021 average).
 The exact release (V1 or V2) of the file was not verified.
 
+## Observed normal (optional, `--normal obs`): `src/rainmap/data/normals/merge_daily_0p25_2001-2025.npz`
+
+Made with `tools/build_obs_normal.py` from the MERGE daily precipitation analysis of CPTEC/INPE (gauges and satellite, 0.1 degree),
+public FTP: <https://ftp.cptec.inpe.br/modelos/tempo/MERGE/GPM/DAILY/>. The file holds the mean daily rain per calendar day
+over 2001-2025, binned to 0.25 degree and smoothed over plus and minus 7 days. It is an adaptation made by the author of this repository.
+
+**Please cite:**
+
+> Rozante, J. R., Moreira, D. S., Goncalves, L. G. G., Vila, D. A. (2010). Combining TRMM and surface observations of precipitation: technique and validation over South America. Weather and Forecasting, 25(3), 885-894. https://doi.org/10.1175/2010WAF2222325.1
+
+Data: CPTEC/INPE (MERGE). The data terms of INPE were **not found or verified** when this file was written.
+The file is therefore **not committed to this repository** until they are confirmed. Build it yourself with the tool, which takes about 30 minutes.
+
 ## State borders: `src/rainmap/data/boundaries/br_uf.geojson`
 
 IBGE, Malhas territoriais (API de malhas, 27 states, intermediate quality). Source: <https://servicodados.ibge.gov.br/api/v3/malhas>.

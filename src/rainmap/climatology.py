@@ -100,6 +100,7 @@ def build(target: datetime, lead_hours: int, box: tuple[float, float, float, flo
                             f"{len(absent)} absent and {len(corrupt)} corrupt on the server")
     years = sorted({c.year for c in used})
     meta = {
+        "kind": "gfs",
         "method": "mean of past GFS 0-N totals, 00z cycles, same calendar day +-%d days, past years only" % HALF_WINDOW_DAYS,
         "n_samples": len(used), "n_absent": len(absent), "absent_dates": absent,
         "n_corrupt": len(corrupt), "corrupt_dates": corrupt, "years": years,

@@ -4,3 +4,5 @@ outputs/
 __pycache__/
 *.pyc
 .pytest_cache/
+# The observed normal (--normal obs) stays out of git until its data terms are confirmed. See DATA_SOURCES.md.
+src/rainmap/data/normals/

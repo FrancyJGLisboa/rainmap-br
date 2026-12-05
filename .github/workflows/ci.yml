@@ -31,6 +31,9 @@ jobs:
       - run: uv run rainmap run --region MT --crop soy --days 3 --cycle latest --source aws --cache .cache/aws --out outputs/aws
       - run: uv run rainmap run --region MT --crop soy --days 3 --cycle latest --source nomads --cache .cache/nomads --out outputs/nomads
       - run: uv run rainmap run --region MT --crop soy --days 3 --map anomaly --cycle latest --source aws --cache .cache/aws --out outputs/anomaly
+      - name: anomaly against the observed normal (runs only when the data file is in the repository)
+        if: hashFiles('src/rainmap/data/normals/merge_daily_0p25_2001-2025.npz') != ''
+        run: uv run rainmap run --region MT --crop soy --days 3 --map anomaly --normal obs --cycle latest --source aws --cache .cache/aws --out outputs/anomaly_obs
       - run: |
           uv run python - <<'EOF'
           import glob, json

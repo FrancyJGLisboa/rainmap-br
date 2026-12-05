@@ -33,6 +33,7 @@ Use only values from this output.
 | "next N days", "next week" = 7 | `--days` | integer 1 to 16 |
 | "anomaly", "vs normal", "above or below average" | `--map` | anomaly |
 | anomaly in millimetres | `--scale` | mm (default is percent) |
+| anomaly against observed rain, long record | `--normal` | obs (default gfs). Needs the local file from `tools/build_obs_normal.py`. If exit 4, report it and do not switch to gfs without saying so |
 | no date, or "now" | `--cycle` | latest |
 | a past date | `--cycle` | YYYY-MM-DDTHH in UTC, hour 00, 06, 12 or 18 |
 
@@ -76,7 +77,7 @@ Give these facts from `manifest.json`, with the numbers as written:
 ## Rules
 
 - Do not use `--source` unless the user asks. The default tries aws, then nomads.
-- For anomaly maps you must say: the normal is the mean of past GFS forecasts, from about 5 years, and it is not a 30-year climate normal.
+- For anomaly maps you must say which normal was used. `gfs`: mean of past GFS forecasts, about 5 years, not a 30-year climate normal. `obs`: observed rain (MERGE), 25 years, GFS bias not removed.
 - Never pick a date from memory. Use `--cycle latest` or a date the user gave.
 - Never round numbers from the manifest.
 - `--crop soy` needs the file `src/rainmap/data/masks/soy.tif`. If it is missing (exit 4), offer `--crop all` and say that it shows all areas.

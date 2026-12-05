@@ -131,7 +131,8 @@ def build_grid(grib: Path, rings: list[np.ndarray], mask_path: Path | None,
     if baseline is not None:
         if scale not in SCALES:
             raise GridError(f"unknown anomaly scale '{scale}'")
-        if not (np.array_equal(baseline["lat"], s_lat[sy]) and np.array_equal(baseline["lon"], s_lon[sx])):
+        if not (baseline["lat"].shape == s_lat[sy].shape and baseline["lon"].shape == s_lon[sx].shape
+                and np.allclose(baseline["lat"], s_lat[sy], atol=1e-6) and np.allclose(baseline["lon"], s_lon[sx], atol=1e-6)):
             raise GridError("the baseline grid is not the forecast grid")
         normal = geo.regrid_bilinear(s_lat[sy], s_lon[sx], baseline["mean"], lat, lon)
         if not np.isfinite(normal[valid]).all():
