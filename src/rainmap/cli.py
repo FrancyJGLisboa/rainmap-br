@@ -42,7 +42,7 @@ def _run(args: argparse.Namespace) -> int:
     render.write_png(png, grid, p.region, p.crop, p.days, cycle, all_rings, rings)
 
     resolved = {"region": p.region, "crop": p.crop, "days": p.days, "cycle": f"{cycle:%Y-%m-%dT%H}", "lead_hours": lead,
-                "mask_min_pct": pipeline.MIN_MASK_PCT if mask_path else None}
+                "mask_min_pct": grid["min_mask_pct"]}
     assets = {"boundaries_sha256": manifest.sha256(geo.BOUNDARIES), "mask_sha256": manifest.sha256(mask_path)}
     manifest.write(man, params=resolved, source=source, assets=assets, stats=st, outputs={"png": png, "geotiff": tif})
     print(json.dumps({"status": "ok", "manifest": str(man), "png": str(png), "stats": st}, ensure_ascii=False))

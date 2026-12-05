@@ -51,20 +51,23 @@ def _mask_window(mask_path: Path, box: tuple[float, float, float, float]):
         win = win.intersection(Window(0, 0, src.width, src.height))
         arr = src.read(1, window=win)
         tr = src.window_transform(win)
+        tag = src.tags().get("min_pct")
     ny, nx = arr.shape
     lon = tr.c + (np.arange(nx) + 0.5) * tr.a
     lat = tr.f + (np.arange(ny) + 0.5) * tr.e  # tr.e is negative: latitude decreases
-    return lat, lon, arr
+    return lat, lon, arr, (float(tag) if tag else None)
 
 
 def build_grid(grib: Path, rings: list[np.ndarray], mask_path: Path | None,
-               step: float = DEFAULT_STEP, min_mask_pct: int = MIN_MASK_PCT) -> dict:
+               step: float = DEFAULT_STEP, min_mask_pct: float | None = None) -> dict:
     s_lat, s_lon, s_val = read_grib(grib)
     x0, y0, x1, y1 = geo.bbox(rings)
     box = (x0, y0, x1, y1)
 
     if mask_path is not None:
-        lat, lon, mask = _mask_window(mask_path, box)
+        lat, lon, mask, tag_pct = _mask_window(mask_path, box)
+        if min_mask_pct is None:
+            min_mask_pct = tag_pct if tag_pct is not None else MIN_MASK_PCT
     else:
         lon = np.arange(x0 + step / 2, x1, step)
         lat = np.arange(y1 - step / 2, y0, -step)
@@ -83,7 +86,7 @@ def build_grid(grib: Path, rings: list[np.ndarray], mask_path: Path | None,
         valid &= mask >= min_mask_pct
     out = np.where(valid, vals, np.nan).astype("float32")
     return {"lat": lat, "lon": lon, "values": out, "in_region": in_region, "valid": valid,
-            "source_cells": int(sy.sum() * sx.sum())}
+            "source_cells": int(sy.sum() * sx.sum()), "min_mask_pct": min_mask_pct if mask is not None else None}
 
 
 def stats(grid: dict) -> dict:

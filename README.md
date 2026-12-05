@@ -11,7 +11,7 @@ Um comando. Mesma entrada, mesmos números. Sem Earth Engine e sem conta no uso 
 ```bash
 uv run rainmap run --region MT --crop all --days 7        # latest forecast, Mato Grosso, 7 days
 uv run rainmap schema                                       # every allowed value, as JSON
-uv run pytest                                               # 20 tests, no network needed
+uv run pytest                                               # 21 tests, no network needed
 ```
 
 Output (folder `outputs/MT_all_7d_<cycle>/`):
@@ -36,15 +36,27 @@ NOAA GFS 0.25 deg (AWS Open Data, one 0.4 MB record by HTTP range)
 
 ## Crop mask (soy)
 
-`--crop soy` needs `data/masks/soy.tif`. The mask is **not in the repo yet**.
-Build it once from the official MapBiomas GeoTIFF (no Earth Engine):
+`--crop soy` needs `data/masks/soy.tif`. The mask is **not in the repo**. Build it once. Two ways, no Earth Engine:
+
+**A. MapSPAM table** (about 9 km cells, any country in the table):
+
+```bash
+uv run python tools/build_mask_spam.py --table crop_mask_selected.zip --column SOYB_A --country Brazil --out data/masks/soy.tif
+```
+
+The table is the MapSPAM harvested-area data (average 2019-2021). Get it from the MapSPAM page on the IFPRI Dataverse.
+Check the data licence before you share the resulting mask. The author of this repo has not confirmed it yet.
+
+**B. MapBiomas GeoTIFF** (finer, Brazil only):
 
 ```bash
 uv run python tools/build_mask.py --mapbiomas brasil_coverage_2023.tif --crop soy --out data/masks/soy.tif
 ```
 
-Download the GeoTIFF from <https://brasil.mapbiomas.org/en/colecoes-mapbiomas/>.
-Until the mask exists, `--crop soy` stops with exit code 4. `--crop all` works now.
+Download the GeoTIFF from <https://brasil.mapbiomas.org/en/colecoes-mapbiomas/>. This route is tested only with synthetic data.
+
+Without the mask, `--crop soy` stops with exit code 4. `--crop all` always works.
+Method A reads harvested area. It is not a land-cover map, so it shows where soy is grown, not exact field edges.
 
 ## Reproducible, also for LLM agents
 
