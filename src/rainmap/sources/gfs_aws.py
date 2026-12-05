@@ -5,13 +5,15 @@ Only the accumulated-precipitation record is downloaded, by HTTP byte range (abo
 from __future__ import annotations
 
 import hashlib
+import os
 import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
 
-BUCKET = "https://noaa-gfs-bdp-pds.s3.amazonaws.com"
+NAME = "aws"
+BUCKET = os.environ.get("RAINMAP_AWS_BUCKET", "https://noaa-gfs-bdp-pds.s3.amazonaws.com")  # override for a mirror, or to test an outage
 TIMEOUT = 60
 RETRIES = 3
 
@@ -29,7 +31,7 @@ def url(cycle: datetime, fhr: int) -> str:
 
 
 def cache_name(cycle: datetime, lead_hours: int) -> str:
-    return f"gfs_{cycle:%Y%m%d%H}_apcp_0-{lead_hours}h.grib2"
+    return f"gfs_aws_{cycle:%Y%m%d%H}_apcp_0-{lead_hours}h.grib2"
 
 
 def _get(u: str, headers: dict | None = None) -> requests.Response:
@@ -43,7 +45,7 @@ def _get(u: str, headers: dict | None = None) -> requests.Response:
             if r.status_code in (403, 404):
                 break
         except requests.RequestException as exc:
-            last = str(exc)
+            last = short_error(exc)
         time.sleep(2 ** attempt)
     raise DataUnavailable(f"{u}: {last}")
 
@@ -68,12 +70,29 @@ def find_apcp_range(idx_text: str, lead_hours: int) -> tuple[int, int | None]:
     raise DataUnavailable(f"index has no record 'APCP surface' for {sorted(want)}")
 
 
-def cycle_available(cycle: datetime, lead_hours: int) -> bool:
+def short_error(exc: Exception) -> str:
+    """One readable line for a network error: the class name and the first 140 characters."""
+    return f"{type(exc).__name__}: {str(exc)[:140]}"
+
+
+def head_status(u: str) -> bool:
+    """True if the file exists, False if the server says it is not there (403 or 404).
+
+    Any other answer, or no answer at all, is an error. It is NOT 'not there': the cause must reach the user.
+    """
     try:
-        r = requests.head(url(cycle, lead_hours) + ".idx", timeout=TIMEOUT)
-        return r.status_code == 200
-    except requests.RequestException:
+        r = requests.head(u, timeout=TIMEOUT)
+    except requests.RequestException as exc:
+        raise DataUnavailable(f"{u}: {short_error(exc)}")
+    if r.status_code == 200:
+        return True
+    if r.status_code in (403, 404):
         return False
+    raise DataUnavailable(f"{u}: HTTP {r.status_code}")
+
+
+def cycle_available(cycle: datetime, lead_hours: int) -> bool:
+    return head_status(url(cycle, lead_hours) + ".idx")
 
 
 def latest_cycle(lead_hours: int, now: datetime | None = None) -> datetime:
@@ -107,4 +126,4 @@ def fetch_apcp(cycle: datetime, lead_hours: int, cache_dir: Path) -> tuple[Path,
         tmp.write_bytes(data)
         tmp.rename(path)
     sha = hashlib.sha256(path.read_bytes()).hexdigest()
-    return path, {"name": "NOAA GFS 0.25 (AWS Open Data)", "url": src, "variable": f"APCP 0-{lead_hours} hour acc", "grib_sha256": sha}
+    return path, {"id": NAME, "name": "NOAA GFS 0.25 (AWS Open Data)", "url": src, "variable": f"APCP 0-{lead_hours} hour acc", "grib_sha256": sha}

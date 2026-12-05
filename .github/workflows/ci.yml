@@ -28,12 +28,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
       - run: uv sync --frozen
-      - run: uv run rainmap run --region MT --crop soy --days 3 --cycle latest
+      - run: uv run rainmap run --region MT --crop soy --days 3 --cycle latest --source aws --cache .cache/aws --out outputs/aws
+      - run: uv run rainmap run --region MT --crop soy --days 3 --cycle latest --source nomads --cache .cache/nomads --out outputs/nomads
       - run: |
           uv run python - <<'EOF'
           import glob, json
-          m = json.load(open(glob.glob("outputs/*/manifest.json")[0]))["deterministic"]
-          print(m["status"], m["warnings"], m["stats"])
-          assert m["stats"]["cells_with_data"] > 1000
-          assert 0 < m["stats"]["mm_mean"] < 500
+          for d in ("aws", "nomads"):
+              m = json.load(open(glob.glob(f"outputs/{d}/*/manifest.json")[0]))["deterministic"]
+              print(d, m["status"], m["warnings"], m["stats"])
+              assert m["source"]["id"] == d
+              assert m["stats"]["cells_with_data"] > 1000
+              assert 0 < m["stats"]["mm_mean"] < 500
           EOF

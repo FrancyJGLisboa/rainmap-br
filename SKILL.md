@@ -56,6 +56,7 @@ If one check fails, say so. Do not say the map is good.
 Give these facts from `manifest.json`, with the numbers as written:
 - `params.cycle` (the forecast run, UTC) and the period it covers
 - `stats.mm_mean`, `stats.mm_p95`, `stats.mm_max` (millimetres over the whole period)
+- `deterministic.source.id` (which source supplied the forecast: aws or nomads)
 - every item in `deterministic.warnings`, or the words "no warnings"
 - the path of the PNG
 
@@ -65,12 +66,13 @@ Give these facts from `manifest.json`, with the numbers as written:
 |---|---|---|
 | 1 | A bug in the tool | Tell the user the full error line. Do not try to fix the code. |
 | 2 | A parameter is wrong | Read the `Fix:` line. Change that field. Run again once. |
-| 3 | The forecast is not on the server | Run again with `--cycle latest`. If it fails again, tell the user. |
+| 3 | The forecast is not on any server | The tool already tried aws and nomads. Run again with `--cycle latest`. If it fails again, tell the user both causes from the error line. |
 | 4 | A data file is missing | Tell the user the file name. Do not make the file. |
 | 5 | `rainmap verify` failed | Tell the user which check failed. Do not run maps until it is fixed. |
 
 ## Rules
 
+- Do not use `--source` unless the user asks. The default tries aws, then nomads.
 - Never pick a date from memory. Use `--cycle latest` or a date the user gave.
 - Never round numbers from the manifest.
 - `--crop soy` needs the file `src/rainmap/data/masks/soy.tif`. If it is missing (exit 4), offer `--crop all` and say that it shows all areas.

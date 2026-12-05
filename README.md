@@ -45,13 +45,14 @@ Every run writes `manifest.json`. Read these fields before you trust a map:
 |---|---|
 | `deterministic.status` | `ok` or `ok_with_warnings`. Read `warnings` when it is the second. |
 | `deterministic.warnings` | Every gap the code found. Example: cells of the region that lie outside the crop mask. Empty means none found. |
-| `deterministic.source` | The exact URL, the data record, and the SHA-256 of the forecast bytes. |
+| `deterministic.source` | Which source ran (`id`), the exact URL, the data record, the SHA-256 of the forecast bytes, and `failed_attempts` (sources that failed first, with the cause). |
 | `deterministic.assets` | SHA-256 of the borders file and the mask file. |
 | `deterministic.stats` | `cells_with_data` = cells that have a value. `share_with_data` = that number divided by all cells of the region. For `--crop soy` it is below 1 on purpose: it is the share of cells that are soy. |
 | `environment` | Python, package versions, platform, git commit. Differs between machines. Not part of the comparison. |
 
 **Same input, same result.** Two runs with the same `--cycle` give the same `deterministic` block and the same GeoTIFF bytes.
 The PNG may differ in a few bytes between machines (font and library versions). Compare the GeoTIFF or the manifest, not the PNG.
+The two sources gave the same numbers: on 2026-12-05 (cycle 06z, MT, soy, 7 days) the GeoTIFF values were identical (largest difference 0.0 mm) and the forecast bytes had the same SHA-256. This is one check, not a guarantee for every cycle.
 A new GFS cycle gives a new map. Pass `--cycle YYYY-MM-DDTHH` to repeat an old one.
 
 **Checks the code does for you (it stops or warns, never fills in):**
@@ -59,6 +60,9 @@ A new GFS cycle gives a new map. Pass `--cycle YYYY-MM-DDTHH` to repeat an old o
 - The GRIB message must be total precipitation, in kg/m2 (= mm), with the step range you asked for. Else exit 3.
 - The forecast grid must cover the whole region. Else exit 3.
 - A damaged cache file is deleted and downloaded again.
+- If AWS fails, NOMADS runs. The run then has `ok_with_warnings` and a `source_fallback` warning that names the cause. `--source aws` or `--source nomads` forces one source.
+- A network error is reported as a network error. Only HTTP 403 or 404 means "this cycle is not there".
+- NOMADS sends two precipitation records (the last 6 hours and the total). The code picks the total by its step range, not by position.
 - Crop-mask cells with no data count as "not crop". Region cells outside the mask file get no value and appear in `warnings`.
 - Any other error gives exit 1 with a message. It never gives a silent success.
 
@@ -99,7 +103,7 @@ Method A reads harvested area. It is not a land-cover map, so it shows where soy
 
 ## Not done yet (read this before you depend on it)
 
-- **One forecast source.** Only the AWS bucket. If it is down you get exit 3. A second source is not built.
+- **Two forecast sources, same model.** AWS first, then NOMADS. Both carry NOAA GFS. If both are down you get exit 3 with both causes. NOMADS keeps only about 10 days, so an old `--cycle` works on AWS only.
 - **No anomaly maps** (forecast against normal). The earlier tool had them. This one does not.
 - **Only soy has a mask.** `--crop all` shows every area.
 - **The mask is coarse** (about 9 km). The forecast is coarser still (about 28 km). Neither shows a single farm.

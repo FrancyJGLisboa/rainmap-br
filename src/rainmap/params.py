@@ -67,10 +67,11 @@ def validate(region: str, crop: str, days, cycle: str) -> Params:
 def schema() -> dict:
     """Machine-readable list of every allowed value. Print it with: rainmap schema."""
     return {
-        "command": "rainmap run --region REGION --crop CROP --days DAYS --cycle CYCLE --out DIR",
+        "command": "rainmap run --region REGION --crop CROP --days DAYS --cycle CYCLE [--source SOURCE] --out DIR",
         "region": {"allowed": REGIONS, "note": "BR = whole country. Other values are state codes."},
         "crop": {"allowed": CROPS, "note": "all = no crop mask. soy = soybean mask (needs src/rainmap/data/masks/soy.tif)."},
         "days": {"min": MIN_DAYS, "max": MAX_DAYS, "type": "integer"},
         "cycle": {"format": "YYYY-MM-DDTHH (UTC)", "hours": list(CYCLE_HOURS), "special": "latest"},
+        "source": {"allowed": ["auto", "aws", "nomads"], "default": "auto", "note": "auto tries aws first, then nomads. nomads keeps about 10 days only."},
         "exit_codes": {"0": "ok (check manifest status and warnings)", "1": "unexpected error", "2": "bad parameter", "3": "data not available", "4": "asset missing", "5": "verify failed"},
     }

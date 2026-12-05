@@ -10,10 +10,16 @@ import sys
 from pathlib import Path
 
 from . import geo, manifest, params as P, pipeline, render, verify
+from . import sources
 from .sources import gfs_aws
 
 MASKS = {"soy": geo.ASSETS / "masks" / "soy.tif"}
 CREDITS = {"soy": "Máscara de soja: IFPRI, SPAM 2020 (doi:10.7910/DVN/SWPENT)"}
+
+
+def _source_warnings(source: dict, attempts: list[dict]):
+    for a in attempts:
+        yield f"source_fallback: {a['source']} failed ({a['error']}); used {source['id']}"
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -26,8 +32,8 @@ def _run(args: argparse.Namespace) -> int:
         if not mask_path.exists():
             raise geo.AssetMissing(f"{mask_path} is missing. Fix: build it with tools/build_mask_spam.py (see README), or use --crop all.")
 
-    cycle = gfs_aws.latest_cycle(lead) if p.cycle == "latest" else P.parse_cycle(p.cycle)
-    grib, source = gfs_aws.fetch_apcp(cycle, lead, Path(args.cache))
+    cycle, grib, source, attempts = sources.fetch(p.cycle, lead, Path(args.cache), args.source, P.parse_cycle)
+    warnings = list(_source_warnings(source, attempts))
 
     boundaries = geo.load_boundaries()
     rings = geo.region_rings(p.region, boundaries)
@@ -53,12 +59,13 @@ def _run(args: argparse.Namespace) -> int:
     resolved = {"region": p.region, "crop": p.crop, "days": p.days, "cycle": f"{cycle:%Y-%m-%dT%H}", "lead_hours": lead,
                 "mask_min_pct": grid["min_mask_pct"]}
     assets = {"boundaries_sha256": manifest.sha256(geo.BOUNDARIES), "mask_sha256": manifest.sha256(mask_path)}
-    manifest.write(man, params=resolved, source=source, assets=assets, stats=st, warnings=grid["warnings"],
-                   outputs={"png": png, "geotiff": tif})
-    for w in grid["warnings"]:
+    warnings += grid["warnings"]
+    manifest.write(man, params=resolved, source={**source, "failed_attempts": attempts}, assets=assets, stats=st,
+                   warnings=warnings, outputs={"png": png, "geotiff": tif})
+    for w in warnings:
         print(f"WARNING {w}", file=sys.stderr)
-    print(json.dumps({"status": "ok_with_warnings" if grid["warnings"] else "ok", "manifest": str(man), "png": str(png),
-                      "warnings": grid["warnings"], "stats": st}, ensure_ascii=False))
+    print(json.dumps({"status": "ok_with_warnings" if warnings else "ok", "manifest": str(man), "png": str(png),
+                      "source": source["id"], "warnings": warnings, "stats": st}, ensure_ascii=False))
     print(f"OK {man}")
     return 0
 
@@ -86,6 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--cycle", default="latest", help="YYYY-MM-DDTHH (UTC) or latest")
     r.add_argument("--out", default="outputs")
     r.add_argument("--cache", default=".cache")
+    r.add_argument("--source", default="auto", choices=sources.CHOICES, help="auto tries aws, then nomads")
     sub.add_parser("schema", help="print every allowed value as JSON")
     sub.add_parser("check", help="list which data files exist")
     sub.add_parser("verify", help="offline proof: data file hashes and golden numbers")
