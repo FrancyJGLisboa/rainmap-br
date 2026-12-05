@@ -149,7 +149,7 @@ Method A reads harvested area. It is not a land-cover map, so it shows where soy
 
 - **Two forecast sources, same model.** AWS first, then NOMADS. Both carry NOAA GFS. If both are down you get exit 3 with both causes. NOMADS keeps only about 10 days, so an old `--cycle` works on AWS only.
 - **The default anomaly normal is short** (about 5 years, from 2021-03-23) and comes from GFS itself. Use `--normal obs` for 25 years of observed rain.
-- **`--normal obs` file is not in the repository.** The data terms of INPE (MERGE) were not found. Build the file once with `tools/build_obs_normal.py` (about 30 minutes, 25 years, nothing else is kept). Without it the run stops with exit 4 and a `Fix:` line.
+- **`--normal obs` file is in the repository** (14 MB). The owner confirmed with INPE that this use is allowed. You can rebuild it with `tools/build_obs_normal.py` (about 30 minutes).
 - **`--normal obs` keeps the GFS bias.** Observed rain has no GFS bias, so a forecast with a wet bias looks wetter than normal. Check measured once (MT soy, 7 days, 2026-12-05): GFS normal 50.0 mm, observed normal 48.1 mm, forecast 33.6 mm. Anomaly -33% (GFS normal) and -30% (observed normal).
 - **Observed normal checked against a second source** (NOAA CPC gauges, MT soy, 7 days, 2016-2025, one date, one region): MERGE 44.2 mm, CPC 45.0 mm, ratio 0.98, spatial correlation 0.69. Run `tools/check_obs_normal_vs_cpc.py` to repeat.
 - **The anomaly needs the AWS archive.** NOMADS keeps only about 10 days, so it cannot make the normal. If AWS is down and the cache is empty, the anomaly run stops with exit 3.

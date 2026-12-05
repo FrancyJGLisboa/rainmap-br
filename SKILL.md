@@ -33,7 +33,7 @@ Use only values from this output.
 | "next N days", "next week" = 7 | `--days` | integer 1 to 16 |
 | "anomaly", "vs normal", "above or below average" | `--map` | anomaly |
 | anomaly in millimetres | `--scale` | mm (default is percent) |
-| anomaly against observed rain, long record | `--normal` | obs (default gfs). Needs the local file from `tools/build_obs_normal.py`. If exit 4, report it and do not switch to gfs without saying so |
+| anomaly against observed rain, long record | `--normal` | obs (default gfs). File is in the repository. If exit 4, report it and do not switch to gfs without saying so |
 | no date, or "now" | `--cycle` | latest |
 | a past date | `--cycle` | YYYY-MM-DDTHH in UTC, hour 00, 06, 12 or 18 |
 

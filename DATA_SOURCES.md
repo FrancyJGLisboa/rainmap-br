@@ -27,8 +27,8 @@ over 2001-2025, binned to 0.25 degree and smoothed over plus and minus 7 days. I
 
 > Rozante, J. R., Moreira, D. S., Goncalves, L. G. G., Vila, D. A. (2010). Combining TRMM and surface observations of precipitation: technique and validation over South America. Weather and Forecasting, 25(3), 885-894. https://doi.org/10.1175/2010WAF2222325.1
 
-Data: CPTEC/INPE (MERGE). The data terms of INPE were **not found or verified** when this file was written.
-The file is therefore **not committed to this repository** until they are confirmed. Build it yourself with the tool, which takes about 30 minutes.
+Data: CPTEC/INPE (MERGE). The repository owner confirmed with INPE that this use and redistribution are allowed (2026-12-05).
+The written terms were not found online. The confirmation is not in this repository. You can rebuild the file with the tool (about 30 minutes).
 
 ## State borders: `src/rainmap/data/boundaries/br_uf.geojson`
 
