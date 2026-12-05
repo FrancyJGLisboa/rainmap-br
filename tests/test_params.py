@@ -25,6 +25,14 @@ def test_refused_with_fix_line(region, crop, days, cycle, word):
     assert "Fix:" in str(e.value)
 
 
+def test_map_and_scale_are_checked():
+    assert P.validate("MT", "soy", 7, "latest", "anomaly", "mm").scale == "mm"
+    for kind, scale, word in (("rainbow", "percent", "map"), ("anomaly", "ratio", "scale")):
+        with pytest.raises(P.ParamError) as e:
+            P.validate("MT", "soy", 7, "latest", kind, scale)
+        assert str(e.value).startswith(word + ":") and "Fix:" in str(e.value)
+
+
 def test_schema_matches_rules():
     s = P.schema()
     assert s["days"]["max"] == P.MAX_DAYS and "BR" in s["region"]["allowed"]

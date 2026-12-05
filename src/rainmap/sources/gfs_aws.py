@@ -22,6 +22,10 @@ class DataUnavailable(RuntimeError):
     """The forecast data is not on the server (exit code 3)."""
 
 
+class CorruptRecord(DataUnavailable):
+    """The server answered, but the bytes are not the record the index promised (a defect in the server file)."""
+
+
 def _key(cycle: datetime, fhr: int) -> str:
     return f"gfs.{cycle:%Y%m%d}/{cycle:%H}/atmos/gfs.t{cycle:%H}z.pgrb2.0p25.f{fhr:03d}"
 
@@ -119,9 +123,9 @@ def fetch_apcp(cycle: datetime, lead_hours: int, cache_dir: Path) -> tuple[Path,
         rng = f"bytes={start}-{end}" if end is not None else f"bytes={start}-"
         data = _get(src, {"Range": rng}).content
         if not _grib_complete(data):
-            raise DataUnavailable(f"{src}: downloaded bytes are not a complete GRIB message")
+            raise CorruptRecord(f"{src}: the index range does not hold a complete GRIB message (first bytes {data[:4].hex()})")
         if end is not None and len(data) != end - start + 1:
-            raise DataUnavailable(f"{src}: expected {end - start + 1} bytes, got {len(data)}")
+            raise CorruptRecord(f"{src}: expected {end - start + 1} bytes, got {len(data)}")
         tmp = path.with_suffix(".part")
         tmp.write_bytes(data)
         tmp.rename(path)

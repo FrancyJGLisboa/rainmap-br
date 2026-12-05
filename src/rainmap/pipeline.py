@@ -48,6 +48,12 @@ def read_grib(path: Path) -> tuple[np.ndarray, np.ndarray, np.ndarray, dict]:
     return lat[ys], lon[xs], vals[np.ix_(ys, xs)], meta
 
 
+def crop_indices(s_lat: np.ndarray, s_lon: np.ndarray, box: tuple[float, float, float, float]):
+    """Index masks that cut the source grid around the region box (plus PAD). Shared by forecast and baseline."""
+    x0, y0, x1, y1 = box
+    return (s_lat >= y0 - PAD) & (s_lat <= y1 + PAD), (s_lon >= x0 - PAD) & (s_lon <= x1 + PAD)
+
+
 def _mask_window(mask_path: Path, box: tuple[float, float, float, float]):
     import rasterio
     from rasterio.windows import Window, from_bounds
@@ -70,8 +76,14 @@ def _mask_window(mask_path: Path, box: tuple[float, float, float, float]):
     return lat, lon, arr, info
 
 
+MIN_NORMAL_MM_PER_DAY = 0.5   # percent anomaly is shown only where the normal is at least this much per day
+SCALES = ("percent", "mm")
+
+
 def build_grid(grib: Path, rings: list[np.ndarray], mask_path: Path | None,
-               step: float = DEFAULT_STEP, min_mask_pct: float | None = None) -> dict:
+               step: float = DEFAULT_STEP, min_mask_pct: float | None = None,
+               baseline: dict | None = None, scale: str = "percent", days: int = 7) -> dict:
+    """Forecast grid. With 'baseline' (from climatology.build) the grid holds the anomaly instead."""
     s_lat, s_lon, s_val, gmeta = read_grib(grib)
     x0, y0, x1, y1 = geo.bbox(rings)
     box = (x0, y0, x1, y1)
@@ -104,8 +116,7 @@ def build_grid(grib: Path, rings: list[np.ndarray], mask_path: Path | None,
         lon = np.arange(x0 + step / 2, x1, step)
         lat = np.arange(y1 - step / 2, y0, -step)
 
-    sy = (s_lat >= y0 - PAD) & (s_lat <= y1 + PAD)
-    sx = (s_lon >= x0 - PAD) & (s_lon <= x1 + PAD)
+    sy, sx = crop_indices(s_lat, s_lon, box)
     vals = geo.regrid_bilinear(s_lat[sy], s_lon[sx], s_val[np.ix_(sy, sx)], lat, lon)
 
     in_region = geo.inside(rings, lon, lat)
@@ -114,10 +125,34 @@ def build_grid(grib: Path, rings: list[np.ndarray], mask_path: Path | None,
         valid &= mask >= min_mask_pct
     if not np.isfinite(vals[valid]).all():
         raise GridError("non-finite values inside the valid area")
-    out = np.where(valid, vals, np.nan).astype("float32")
+
+    normal = None
+    field = vals
+    if baseline is not None:
+        if scale not in SCALES:
+            raise GridError(f"unknown anomaly scale '{scale}'")
+        if not (np.array_equal(baseline["lat"], s_lat[sy]) and np.array_equal(baseline["lon"], s_lon[sx])):
+            raise GridError("the baseline grid is not the forecast grid")
+        normal = geo.regrid_bilinear(s_lat[sy], s_lon[sx], baseline["mean"], lat, lon)
+        if not np.isfinite(normal[valid]).all():
+            raise GridError("non-finite normal inside the valid area")
+        if scale == "mm":
+            field = vals - normal
+        else:
+            floor = MIN_NORMAL_MM_PER_DAY * days
+            ok = normal >= floor
+            field = np.where(ok, 100.0 * (vals - normal) / np.where(ok, normal, 1.0), np.nan)
+            undefined = int((valid & ~ok).sum())
+            if undefined:
+                warnings.append(f"percent_undefined: {undefined} of {int(valid.sum())} cells have a normal below {floor:g} mm and are blank. Use --scale mm to see them")
+                valid = valid & ok
+    out = np.where(valid, field, np.nan).astype("float32")
     return {"lat": lat, "lon": lon, "values": out, "in_region": in_region, "valid": valid,
+            "forecast": np.where(valid, vals, np.nan).astype("float32"),
+            "normal": None if normal is None else np.where(valid, normal, np.nan).astype("float32"),
             "source_cells": int(sy.sum() * sx.sum()), "min_mask_pct": min_mask_pct if mask is not None else None,
-            "grib_meta": gmeta, "warnings": warnings}
+            "grib_meta": gmeta, "warnings": warnings, "kind": "forecast" if baseline is None else "anomaly",
+            "scale": scale if baseline is not None else "mm"}
 
 
 def stats(grid: dict) -> dict:
@@ -125,6 +160,20 @@ def stats(grid: dict) -> dict:
     n_region = int(grid["in_region"].sum())
     if v.size == 0:
         return {"cells_in_region": n_region, "cells_with_data": 0}
+    if grid.get("kind") == "anomaly":
+        f = grid["forecast"][grid["valid"]]
+        n = grid["normal"][grid["valid"]]
+        unit = "pct" if grid["scale"] == "percent" else "mm"
+        return {
+            "cells_in_region": n_region, "cells_with_data": int(v.size),
+            "share_with_data": round(float(v.size / max(n_region, 1)), 4),
+            "forecast_mm_mean": round(float(f.mean()), 2), "normal_mm_mean": round(float(n.mean()), 2),
+            f"anomaly_{unit}_mean_of_cells": round(float(v.mean()), 2),
+            f"anomaly_{unit}_p5": round(float(np.percentile(v, 5)), 2),
+            f"anomaly_{unit}_p95": round(float(np.percentile(v, 95)), 2),
+            "share_wetter_than_normal": round(float((f > n).mean()), 4),
+            "anomaly_of_means_pct": round(float(100.0 * (f.mean() - n.mean()) / n.mean()), 2) if n.mean() > 0 else None,
+        }
     return {
         "cells_in_region": n_region,
         "cells_with_data": int(v.size),

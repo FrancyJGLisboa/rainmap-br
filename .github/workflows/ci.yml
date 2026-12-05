@@ -30,6 +30,7 @@ jobs:
       - run: uv sync --frozen
       - run: uv run rainmap run --region MT --crop soy --days 3 --cycle latest --source aws --cache .cache/aws --out outputs/aws
       - run: uv run rainmap run --region MT --crop soy --days 3 --cycle latest --source nomads --cache .cache/nomads --out outputs/nomads
+      - run: uv run rainmap run --region MT --crop soy --days 3 --map anomaly --cycle latest --source aws --cache .cache/aws --out outputs/anomaly
       - run: |
           uv run python - <<'EOF'
           import glob, json
@@ -39,4 +40,7 @@ jobs:
               assert m["source"]["id"] == d
               assert m["stats"]["cells_with_data"] > 1000
               assert 0 < m["stats"]["mm_mean"] < 500
+          a = json.load(open(glob.glob("outputs/anomaly/*/manifest.json")[0]))["deterministic"]
+          print("anomaly", a["status"], a["warnings"], a["baseline"]["n_samples"], a["baseline"]["years"], a["stats"])
+          assert a["baseline"]["n_samples"] >= 30 and a["stats"]["normal_mm_mean"] > 0
           EOF

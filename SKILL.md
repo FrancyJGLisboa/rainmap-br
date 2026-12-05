@@ -31,6 +31,8 @@ Use only values from this output.
 | "soy", "soybean areas" | `--crop` | soy |
 | no crop, or "everything" | `--crop` | all |
 | "next N days", "next week" = 7 | `--days` | integer 1 to 16 |
+| "anomaly", "vs normal", "above or below average" | `--map` | anomaly |
+| anomaly in millimetres | `--scale` | mm (default is percent) |
 | no date, or "now" | `--cycle` | latest |
 | a past date | `--cycle` | YYYY-MM-DDTHH in UTC, hour 00, 06, 12 or 18 |
 
@@ -57,6 +59,7 @@ Give these facts from `manifest.json`, with the numbers as written:
 - `params.cycle` (the forecast run, UTC) and the period it covers
 - `stats.mm_mean`, `stats.mm_p95`, `stats.mm_max` (millimetres over the whole period)
 - `deterministic.source.id` (which source supplied the forecast: aws or nomads)
+- for `--map anomaly`: `baseline.years`, `baseline.n_samples`, `baseline.caveat`, and `stats.forecast_mm_mean`, `stats.normal_mm_mean`, `stats.anomaly_of_means_pct`
 - every item in `deterministic.warnings`, or the words "no warnings"
 - the path of the PNG
 
@@ -73,6 +76,7 @@ Give these facts from `manifest.json`, with the numbers as written:
 ## Rules
 
 - Do not use `--source` unless the user asks. The default tries aws, then nomads.
+- For anomaly maps you must say: the normal is the mean of past GFS forecasts, from about 5 years, and it is not a 30-year climate normal.
 - Never pick a date from memory. Use `--cycle latest` or a date the user gave.
 - Never round numbers from the manifest.
 - `--crop soy` needs the file `src/rainmap/data/masks/soy.tif`. If it is missing (exit 4), offer `--crop all` and say that it shows all areas.

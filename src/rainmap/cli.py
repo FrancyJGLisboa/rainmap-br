@@ -9,7 +9,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import geo, manifest, params as P, pipeline, render, verify
+from . import climatology, geo, manifest, params as P, pipeline, render, verify
 from . import sources
 from .sources import gfs_aws
 
@@ -23,7 +23,7 @@ def _source_warnings(source: dict, attempts: list[dict]):
 
 
 def _run(args: argparse.Namespace) -> int:
-    p = P.validate(args.region, args.crop, args.days, args.cycle)
+    p = P.validate(args.region, args.crop, args.days, args.cycle, args.map, args.scale)
     lead = p.lead_hours
 
     mask_path = None
@@ -37,7 +37,15 @@ def _run(args: argparse.Namespace) -> int:
 
     boundaries = geo.load_boundaries()
     rings = geo.region_rings(p.region, boundaries)
-    grid = pipeline.build_grid(grib, rings, mask_path)
+    baseline = None
+    if p.kind == "anomaly":
+        baseline = climatology.build(cycle, lead, geo.bbox(rings), Path(args.cache))
+    grid = pipeline.build_grid(grib, rings, mask_path, baseline=baseline, scale=p.scale, days=p.days)
+    if baseline and (baseline["meta"]["n_absent"] or baseline["meta"]["n_corrupt"]):
+        bm = baseline["meta"]
+        warnings.append(f"baseline_skipped: {bm['n_absent']} absent and {bm['n_corrupt']} corrupt cycles were left out of the normal "
+                        f"(absent: {', '.join(bm['absent_dates'][:5]) or 'none'}; corrupt: {', '.join(bm['corrupt_dates'][:5]) or 'none'}). "
+                        f"{bm['n_samples']} cycles were used")
 
     # The file must hold the accumulation we asked for. A different step range would give a wrong number.
     want_step = f"0-{lead}"
@@ -49,19 +57,23 @@ def _run(args: argparse.Namespace) -> int:
         raise gfs_aws.DataUnavailable("no cell has data after clipping to the region and the mask")
 
     stem = f"{p.region}_{p.crop}_{p.days}d_{cycle:%Y%m%d%H}"
+    if p.kind == "anomaly":
+        stem = f"anomaly-{p.scale}_{stem}"
     out = Path(args.out) / stem
     out.mkdir(parents=True, exist_ok=True)
     png, tif, man = out / f"{stem}.png", out / f"{stem}.tif", out / "manifest.json"
     render.write_geotiff(tif, grid)
     all_rings = [r for rr in boundaries.values() for r in rr]
-    render.write_png(png, grid, p.region, p.crop, p.days, cycle, all_rings, rings, CREDITS.get(p.crop))
+    render.write_png(png, grid, p.region, p.crop, p.days, cycle, all_rings, rings, CREDITS.get(p.crop),
+                     baseline["meta"] if baseline else None)
 
     resolved = {"region": p.region, "crop": p.crop, "days": p.days, "cycle": f"{cycle:%Y-%m-%dT%H}", "lead_hours": lead,
-                "mask_min_pct": grid["min_mask_pct"]}
+                "mask_min_pct": grid["min_mask_pct"], "map": p.kind, "scale": p.scale if p.kind == "anomaly" else None}
     assets = {"boundaries_sha256": manifest.sha256(geo.BOUNDARIES), "mask_sha256": manifest.sha256(mask_path)}
     warnings += grid["warnings"]
     manifest.write(man, params=resolved, source={**source, "failed_attempts": attempts}, assets=assets, stats=st,
-                   warnings=warnings, outputs={"png": png, "geotiff": tif})
+                   warnings=warnings, outputs={"png": png, "geotiff": tif},
+                   baseline=baseline["meta"] if baseline else None)
     for w in warnings:
         print(f"WARNING {w}", file=sys.stderr)
     print(json.dumps({"status": "ok_with_warnings" if warnings else "ok", "manifest": str(man), "png": str(png),
@@ -92,6 +104,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--days", required=True)
     r.add_argument("--cycle", default="latest", help="YYYY-MM-DDTHH (UTC) or latest")
     r.add_argument("--out", default="outputs")
+    r.add_argument("--map", default="forecast", choices=P.MAPS, help="forecast (mm) or anomaly (against the normal)")
+    r.add_argument("--scale", default="percent", choices=P.SCALES, help="anomaly unit: percent or mm")
     r.add_argument("--cache", default=".cache")
     r.add_argument("--source", default="auto", choices=sources.CHOICES, help="auto tries aws, then nomads")
     sub.add_parser("schema", help="print every allowed value as JSON")
@@ -110,7 +124,7 @@ def main(argv: list[str] | None = None) -> int:
     except P.ParamError as exc:
         print(f"ERROR {exc}", file=sys.stderr)
         return 2
-    except (gfs_aws.DataUnavailable, pipeline.GridError) as exc:
+    except (gfs_aws.DataUnavailable, pipeline.GridError, climatology.BaselineError) as exc:
         print(f"ERROR data: {exc}. Fix: try an earlier --cycle or --cycle latest.", file=sys.stderr)
         return 3
     except geo.AssetMissing as exc:

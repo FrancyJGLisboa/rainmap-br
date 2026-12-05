@@ -17,7 +17,16 @@ uv run rainmap schema                                      # every allowed value
 uv run pytest                                              # tests; the network is blocked while they run
 ```
 
-Output (folder `outputs/MT_soy_7d_<cycle>/`):
+Anomaly map (forecast against the normal):
+
+```bash
+uv run rainmap run --region MT --crop soy --days 7 --map anomaly                 # percent, default
+uv run rainmap run --region MT --crop soy --days 7 --map anomaly --scale mm      # millimetres
+```
+
+The first anomaly run downloads about 75 past GFS records (about 55 MB, 30 s). Later runs reuse the cache (`.cache/`, about 9 s).
+
+Output (folder `outputs/MT_soy_7d_<cycle>/`, or `outputs/anomaly-percent_MT_soy_7d_<cycle>/`):
 - `*.png` the map
 - `*.tif` the same data, GeoTIFF (EPSG:4326, mm)
 - `manifest.json` the proof of what ran (see below)
@@ -70,6 +79,40 @@ A new GFS cycle gives a new map. Pass `--cycle YYYY-MM-DDTHH` to repeat an old o
 
 Exit codes: 0 ok (still read the manifest status), 1 unexpected error, 2 bad parameter, 3 data not available, 4 data file missing, 5 verify failed.
 
+## Anomaly maps: what the "normal" is, and how far to trust it
+
+**The normal** is the mean of past GFS forecasts, not observed rain. For each past year (2021 onward, GFS v16 archive on AWS),
+the code takes the 00z cycles of the same calendar day plus or minus 7 days (15 per year), and averages the same 0-N hour total.
+The year of the forecast is never used. Fewer than 30 readable cycles stops the run.
+
+**Why the model's own forecasts:** GFS is wetter or drier than the real world. If the forecast and the normal both come from GFS,
+that bias is in both numbers and cancels in the difference. This is an argument, and the check below shows how big the bias is.
+
+**Percent anomaly** is blank where the normal is below 0.5 mm per day (the dry season). The run says how many cells, in `warnings`.
+Use `--scale mm` there.
+
+**What the map and the manifest always say:** the years used, the number of samples, any cycle that was left out and why
+(`baseline.absent_dates`, `baseline.corrupt_dates`), and the caveat "short record, not a 30-year normal".
+
+**Independent check (measured once, 2026-12-05; MT, soy cells, 7 days, 74 cycles; `tools/check_baseline_vs_merge.py`).**
+Observed rain is the CPTEC/INPE MERGE daily analysis, for the same dates and the same cells. The 12 hour offset between a GFS day
+and a MERGE day is a known approximation.
+
+| | mm in 7 days | note |
+|---|---|---|
+| GFS normal (used by rainmap) | 50.0 | |
+| Observed (MERGE) | 39.4 | GFS is 1.27 times the observed value |
+| Forecast of 2026-12-05 06z | 33.6 | |
+| Anomaly against the GFS normal | -32.8% | what the map shows |
+| Anomaly against the observed normal | -14.6% | for comparison |
+
+Both say "drier than normal". They disagree on how much. The spatial pattern of the GFS normal also differs from the observed one
+(correlation 0.30 across the 6,951 soy cells). Read the colours as "drier or wetter than GFS usually forecasts for this time of year",
+not as "this percent below the true climate". This is one region and one date. It is not a guarantee for other regions or seasons.
+
+**Cycles with a damaged file:** the AWS archive file for 2022-11-30 00z has an index that does not match its data
+(the bytes at the indexed position are not a GRIB message). The code leaves that cycle out and says so. It does not stop the run.
+
 ## Crop mask (soy)
 
 The mask is in the package (built from IFPRI SPAM 2020, see `DATA_SOURCES.md` for the citation).
@@ -104,7 +147,9 @@ Method A reads harvested area. It is not a land-cover map, so it shows where soy
 ## Not done yet (read this before you depend on it)
 
 - **Two forecast sources, same model.** AWS first, then NOMADS. Both carry NOAA GFS. If both are down you get exit 3 with both causes. NOMADS keeps only about 10 days, so an old `--cycle` works on AWS only.
-- **No anomaly maps** (forecast against normal). The earlier tool had them. This one does not.
+- **The anomaly normal is short** (about 5 years, from 2021-03-23) and comes from GFS itself. A normal made from observed rain
+  over 20 years or more (MERGE or CHIRPS) is not built. The check above shows the two can differ by a factor of 2 in the size of the anomaly.
+- **The anomaly needs the AWS archive.** NOMADS keeps only about 10 days, so it cannot make the normal. If AWS is down and the cache is empty, the anomaly run stops with exit 3.
 - **Only soy has a mask.** `--crop all` shows every area.
 - **The mask is coarse** (about 9 km). The forecast is coarser still (about 28 km). Neither shows a single farm.
 - The SPAM table version (V1 or V2) used for the mask was not verified. See `DATA_SOURCES.md`.

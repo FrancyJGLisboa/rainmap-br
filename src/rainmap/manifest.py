@@ -38,13 +38,15 @@ def environment() -> dict:
 
 
 def write(path: Path, *, params: dict, source: dict, assets: dict, stats: dict, warnings: list[str],
-          outputs: dict[str, Path]) -> dict:
+          outputs: dict[str, Path], baseline: dict | None = None) -> dict:
     deterministic = {
         "tool": "rainmap-br", "version": __version__,
         "status": "ok_with_warnings" if warnings else "ok",
         "warnings": warnings,
         "params": params, "source": source, "assets": assets, "stats": stats,
     }
+    if baseline is not None:
+        deterministic["baseline"] = baseline
     doc = {
         "deterministic": deterministic,
         "outputs": {k: {"file": v.name, "sha256": sha256(v)} for k, v in outputs.items()},
