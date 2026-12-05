@@ -10,6 +10,7 @@ from . import geo, manifest, params as P, pipeline, render
 from .sources import gfs_aws
 
 MASKS = {"soy": geo.ASSETS / "masks" / "soy.tif"}
+CREDITS = {"soy": "Máscara de soja: IFPRI, SPAM 2020 (doi:10.7910/DVN/SWPENT)"}
 
 
 def _run(args: argparse.Namespace) -> int:
@@ -39,7 +40,8 @@ def _run(args: argparse.Namespace) -> int:
     png, tif, man = out / f"{stem}.png", out / f"{stem}.tif", out / "manifest.json"
     render.write_geotiff(tif, grid)
     all_rings = [r for rr in boundaries.values() for r in rr]
-    render.write_png(png, grid, p.region, p.crop, p.days, cycle, all_rings, rings)
+    credit = CREDITS.get(p.crop)
+    render.write_png(png, grid, p.region, p.crop, p.days, cycle, all_rings, rings, credit)
 
     resolved = {"region": p.region, "crop": p.crop, "days": p.days, "cycle": f"{cycle:%Y-%m-%dT%H}", "lead_hours": lead,
                 "mask_min_pct": grid["min_mask_pct"]}

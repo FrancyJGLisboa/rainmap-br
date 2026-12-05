@@ -36,7 +36,8 @@ NOAA GFS 0.25 deg (AWS Open Data, one 0.4 MB record by HTTP range)
 
 ## Crop mask (soy)
 
-`--crop soy` needs `data/masks/soy.tif`. The mask is **not in the repo**. Build it once. Two ways, no Earth Engine:
+`--crop soy` needs `data/masks/soy.tif`. The mask **is in the repo** (built from IFPRI SPAM 2020, see `DATA_SOURCES.md` for the citation).
+To rebuild it or to make a mask for another crop or country, use one of two ways, no Earth Engine:
 
 **A. MapSPAM table** (about 9 km cells, any country in the table):
 
@@ -44,8 +45,8 @@ NOAA GFS 0.25 deg (AWS Open Data, one 0.4 MB record by HTTP range)
 uv run python tools/build_mask_spam.py --table crop_mask_selected.zip --column SOYB_A --country Brazil --out data/masks/soy.tif
 ```
 
-The table is the MapSPAM harvested-area data (average 2019-2021). Get it from the MapSPAM page on the IFPRI Dataverse.
-Check the data licence before you share the resulting mask. The author of this repo has not confirmed it yet.
+The table is the IFPRI SPAM 2020 harvested-area data (average 2019-2021): <https://doi.org/10.7910/DVN/SWPENT>.
+Cite IFPRI as the source if you share a mask made from it (see `DATA_SOURCES.md`).
 
 **B. MapBiomas GeoTIFF** (finer, Brazil only):
 
@@ -55,7 +56,7 @@ uv run python tools/build_mask.py --mapbiomas brasil_coverage_2023.tif --crop so
 
 Download the GeoTIFF from <https://brasil.mapbiomas.org/en/colecoes-mapbiomas/>. This route is tested only with synthetic data.
 
-Without the mask, `--crop soy` stops with exit code 4. `--crop all` always works.
+If the mask file is deleted, `--crop soy` stops with exit code 4. `--crop all` always works.
 Method A reads harvested area. It is not a land-cover map, so it shows where soy is grown, not exact field edges.
 
 ## Reproducible, also for LLM agents
@@ -71,7 +72,8 @@ Limit: "same result" means same forecast cycle. A new GFS cycle gives a new map.
 
 - Forecast: NOAA/NCEP Global Forecast System, via AWS Open Data (public domain).
 - State borders: IBGE, malhas territoriais.
-- Crop mask (when built): MapBiomas Brasil, Collection 9. Credit MapBiomas and follow its licence.
+- Crop mask: International Food Policy Research Institute (IFPRI), 2026, "Global Spatially-Disaggregated Crop Production Statistics Data for 2020 Version 2.0 Release 2", https://doi.org/10.7910/DVN/SWPENT, Harvard Dataverse, V6. See `DATA_SOURCES.md`.
+- Maps carry the line "Fonte: NOAA GFS via AWS Open Data". The soy mask source is credited here and in `DATA_SOURCES.md`.
 
 ## Licence
 

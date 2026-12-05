@@ -61,7 +61,7 @@ def build(table: str, column: str, country: str, out: str, min_pct: float) -> di
     with rasterio.open(out, "w", driver="GTiff", height=ny, width=nx, count=1, dtype="uint8", crs="EPSG:4326",
                        transform=from_origin(left, top, STEP, STEP), nodata=255, compress="deflate") as dst:
         dst.write(arr, 1)
-        dst.update_tags(source="MapSPAM harvested area, avg 2019-2021", column=column, country=country,
+        dst.update_tags(source="IFPRI SPAM 2020 harvested area, avg 2019-2021 (doi:10.7910/DVN/SWPENT)", column=column, country=country,
                         unit="percent of cell", min_pct=str(min_pct))
     info = {"out": out, "shape": arr.shape, "cells_with_crop": int((arr > 0).sum()), "total_ha": round(total_ha)}
     print(info)

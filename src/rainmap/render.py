@@ -28,7 +28,7 @@ def write_geotiff(path: Path, grid: dict) -> None:
 
 
 def write_png(path: Path, grid: dict, region: str, crop: str, days: int, cycle: datetime,
-              all_rings: list[np.ndarray], region_rings: list[np.ndarray]) -> None:
+              all_rings: list[np.ndarray], region_rings: list[np.ndarray], credit: str | None = None) -> None:
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -63,5 +63,7 @@ def write_png(path: Path, grid: dict, region: str, crop: str, days: int, cycle: 
     cb.ax.tick_params(colors="#aaaaaa", labelsize=9)
     cb.outline.set_edgecolor("#555555")
     fig.text(0.5, 0.035, "Precipitação acumulada (mm) | Fonte: NOAA GFS via AWS Open Data", color="#888888", ha="center", fontsize=9)
+    if credit:
+        fig.text(0.5, 0.012, credit, color="#777777", ha="center", fontsize=8)
     fig.savefig(path, dpi=110, facecolor=fig.get_facecolor())
     plt.close(fig)

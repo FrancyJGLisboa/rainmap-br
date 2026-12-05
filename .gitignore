@@ -4,5 +4,3 @@ outputs/
 __pycache__/
 *.pyc
 .pytest_cache/
-# Soy mask stays local until the MapSPAM licence is confirmed (see README).
-data/masks/soy.tif
